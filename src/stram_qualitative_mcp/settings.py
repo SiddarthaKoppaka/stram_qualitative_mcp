@@ -14,7 +14,15 @@ class AppSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, url_preserve_empty_path=True)
 
-    parquet_root: Path
+    parquet_root: Path | None = None
+    data_url: AnyHttpUrl | None = None
+    data_token_url: AnyHttpUrl | None = None
+    data_client_id: str | None = Field(
+        default=None, min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_.:\-]+$"
+    )
+    data_client_secret_path: Path | None = None
+    data_resource: AnyHttpUrl | None = None
+    data_scopes: tuple[str, ...] = ("catalog:read", "news:read")
     audit_db_path: Path
     audit_key_path: Path
     issuer_url: AnyHttpUrl
@@ -47,8 +55,25 @@ class AppSettings(BaseModel):
     otel_metric_interval_seconds: float = Field(default=30.0, ge=5, le=300)
     telemetry_shutdown_seconds: float = Field(default=5.0, gt=0, le=15)
 
+    def _validate_backend(self) -> list[AnyHttpUrl]:
+        if self.data_url is None and self.parquet_root is None:
+            raise ValueError("either data_url or parquet_root must be configured")
+        if self.data_url is None:
+            return []
+        if (
+            self.data_token_url is None
+            or self.data_client_id is None
+            or self.data_client_secret_path is None
+        ):
+            raise ValueError(
+                "data_token_url, data_client_id and data_client_secret_path are required with "
+                "data_url"
+            )
+        return [self.data_url, self.data_token_url]
+
     @model_validator(mode="after")
     def validate_security(self) -> AppSettings:
+        extra_urls = self._validate_backend()
         values = (*self.allowed_hosts, *self.allowed_origins)
         if any("*" in value for value in values):
             raise ValueError("wildcard hosts and origins are prohibited")
@@ -57,9 +82,9 @@ class AppSettings(BaseModel):
             for algorithm in self.allowed_algorithms
         ):
             raise ValueError("only reviewed asymmetric JWT algorithms are allowed")
-        urls = (self.issuer_url, self.resource_url, self.jwks_url)
+        urls: list[AnyHttpUrl] = [self.issuer_url, self.resource_url, self.jwks_url, *extra_urls]
         if not self.allow_insecure_http and any(url.scheme != "https" for url in urls):
-            raise ValueError("issuer, resource and JWKS URLs must use HTTPS")
+            raise ValueError("issuer, resource, JWKS and Data Plane URLs must use HTTPS")
         if self.allow_insecure_http:
             for url in urls:
                 host = (url.host or "").lower()
@@ -78,7 +103,6 @@ class AppSettings(BaseModel):
         """Parse the complete environment once; missing values fail startup."""
 
         required = {
-            "parquet_root": "STRAM_QUAL_MCP_PARQUET_ROOT",
             "audit_db_path": "STRAM_QUAL_MCP_AUDIT_DB",
             "audit_key_path": "STRAM_QUAL_MCP_AUDIT_KEY_FILE",
             "issuer_url": "STRAM_QUAL_MCP_ISSUER_URL",
@@ -87,10 +111,28 @@ class AppSettings(BaseModel):
             "tenant_id": "STRAM_QUAL_MCP_TENANT_ID",
             "allowed_hosts": "STRAM_QUAL_MCP_ALLOWED_HOSTS",
         }
+        has_data_url = bool(os.environ.get("STRAM_QUAL_MCP_DATA_URL"))
+        if has_data_url:
+            required.update(
+                {
+                    "data_url": "STRAM_QUAL_MCP_DATA_URL",
+                    "data_token_url": "STRAM_QUAL_MCP_DATA_TOKEN_URL",
+                    "data_client_id": "STRAM_QUAL_MCP_DATA_CLIENT_ID",
+                    "data_client_secret_path": "STRAM_QUAL_MCP_DATA_CLIENT_SECRET_FILE",
+                }
+            )
+        else:
+            required["parquet_root"] = "STRAM_QUAL_MCP_PARQUET_ROOT"
         missing = [env for env in required.values() if not os.environ.get(env)]
         if missing:
             raise ValueError("required MCP configuration is missing")
         values: dict[str, object] = {field: os.environ[env] for field, env in required.items()}
+        if has_data_url and os.environ.get("STRAM_QUAL_MCP_PARQUET_ROOT"):
+            values["parquet_root"] = os.environ["STRAM_QUAL_MCP_PARQUET_ROOT"]
+        if os.environ.get("STRAM_QUAL_MCP_DATA_RESOURCE"):
+            values["data_resource"] = os.environ["STRAM_QUAL_MCP_DATA_RESOURCE"]
+        if os.environ.get("STRAM_QUAL_MCP_DATA_SCOPES"):
+            values["data_scopes"] = _csv(os.environ["STRAM_QUAL_MCP_DATA_SCOPES"])
         values["allowed_hosts"] = _csv(str(values["allowed_hosts"]))
         values["allowed_origins"] = _csv(os.environ.get("STRAM_QUAL_MCP_ALLOWED_ORIGINS", ""))
         values["allowed_algorithms"] = _csv(

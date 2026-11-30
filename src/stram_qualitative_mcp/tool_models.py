@@ -11,6 +11,10 @@ from stram_data.data_interface import (
     InsiderCategory,
     InsiderSummary,
     InsiderTransactionRow,
+    KgExposuresAndArrangementsResult,
+    KgRelatedCompaniesResult,
+    KgSectorExposureResult,
+    KgSupplyChainPathsResult,
     NewsProviderCoverage,
     NewsRow,
     NewsTicker,
@@ -636,6 +640,44 @@ class ToolEnvelope[DataT: BaseModel](ContractModel):
     content_trust: Literal["untrusted_external"] = "untrusted_external"
 
 
+class KgRelatedCompaniesInput(ContractModel):
+    """Input for qual_kg_related_companies."""
+
+    symbol: Ticker
+
+
+class KgSupplyChainPathsInput(ContractModel):
+    """Input for qual_kg_supply_chain_paths."""
+
+    symbol: Ticker
+    max_hops: int = Field(default=2, ge=1, le=3)
+    direction: Literal["upstream", "downstream", "both"] = "both"
+
+
+class KgSectorExposureInput(ContractModel):
+    """Input for qual_kg_sector_exposure."""
+
+    symbol: Ticker | None = None
+    category: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
+
+    @model_validator(mode="after")
+    def _require_symbol_or_category(self) -> KgSectorExposureInput:
+        if self.symbol is None and self.category is None:
+            raise ValueError("Provide at least one of symbol or category.")
+        return self
+
+
+class KgExposuresAndArrangementsInput(ContractModel):
+    """Input for qual_kg_exposures_and_arrangements."""
+
+    symbol: Ticker
+    include_conditional: bool = False
+    concept_id: (
+        Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Z0-9_]+$")]
+        | None
+    ) = None
+
+
 CoverageEnvelope = ToolEnvelope[CoverageData]
 TimelineEnvelope = ToolEnvelope[TimelineData]
 NewsFeedEnvelope = ToolEnvelope[NewsFeedData]
@@ -645,3 +687,7 @@ ShortInterestEnvelope = ToolEnvelope[ShortInterestData]
 NewsSearchEnvelope = ToolEnvelope[NewsSearchData | CleanNewsSearchData]
 FilingsEnvelope = ToolEnvelope[FilingsData | CleanFilingsData]
 ArticleEnvelope = ToolEnvelope[ArticleData | CleanArticleData]
+KgRelatedCompaniesEnvelope = ToolEnvelope[KgRelatedCompaniesResult]
+KgSupplyChainPathsEnvelope = ToolEnvelope[KgSupplyChainPathsResult]
+KgSectorExposureEnvelope = ToolEnvelope[KgSectorExposureResult]
+KgExposuresAndArrangementsEnvelope = ToolEnvelope[KgExposuresAndArrangementsResult]

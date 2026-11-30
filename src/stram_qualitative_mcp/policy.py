@@ -19,9 +19,9 @@ from stram_qualitative_mcp.errors import (
     ToolOverloadedError,
     ToolUnavailableError,
 )
+from stram_qualitative_mcp.http_backend import DataBackend
 from stram_qualitative_mcp.settings import AppSettings
 from stram_qualitative_mcp.tool_registry import TOOLS_BY_NAME
-from stram_qualitative_mcp.worker import QueryWorker
 
 
 class RateLimiter:
@@ -70,7 +70,7 @@ class InvocationService:
     def __init__(
         self,
         settings: AppSettings,
-        worker: QueryWorker,
+        worker: DataBackend,
         audit: AuditJournal,
         rate_limiter: RateLimiter,
         *,
