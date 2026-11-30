@@ -118,6 +118,8 @@ class AppSettings(BaseModel):
                     "data_url": "STRAM_QUAL_MCP_DATA_URL",
                     "data_token_url": "STRAM_QUAL_MCP_DATA_TOKEN_URL",
                     "data_client_id": "STRAM_QUAL_MCP_DATA_CLIENT_ID",
+                    # The name of the variable that holds the secret file's path, not a secret.
+                    # pragma: allowlist nextline secret
                     "data_client_secret_path": "STRAM_QUAL_MCP_DATA_CLIENT_SECRET_FILE",
                 }
             )
