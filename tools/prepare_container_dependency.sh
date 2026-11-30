@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-expected_commit=f4396f5d8e4c65016a71c6db8c39bb8e72acb80a
+expected_commit=59c293006bfc36d1853344d2f43a38b22562275c
 source_path=${1:-../stram_data}
 archive_path=$(mktemp -d)
 trap 'rm -rf "$archive_path"' EXIT
