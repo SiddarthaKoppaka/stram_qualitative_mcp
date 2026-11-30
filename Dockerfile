@@ -23,7 +23,7 @@ COPY src ./src
 COPY vendor/stram_data-1.16.0-py3-none-any.whl /wheels/stram_data-1.16.0-py3-none-any.whl
 RUN uv export --frozen --no-dev --no-emit-project \
       --no-emit-package stram-data --no-emit-package confluent-kafka \
-      --no-emit-package httpx --no-emit-package psycopg-binary \
+      --no-emit-package psycopg-binary \
       --no-hashes --output-file /tmp/runtime-requirements.txt \
     && uv venv /opt/venv \
     && uv pip install --python /opt/venv/bin/python \
