@@ -5,18 +5,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from stram_qualitative_mcp.audit import AuditJournal
+from stram_qualitative_mcp.http_backend import DataBackend
 from stram_qualitative_mcp.policy import InvocationService
 from stram_qualitative_mcp.settings import AppSettings
 from stram_qualitative_mcp.telemetry import Telemetry
-from stram_qualitative_mcp.worker import QueryWorker
 
 
 @dataclass(slots=True)
 class Runtime:
-    """The worker, audit journal, invocation service and telemetry of one running service."""
+    """The backend, audit journal, invocation service and telemetry of one running service."""
 
     settings: AppSettings
-    worker: QueryWorker
+    worker: DataBackend
     audit: AuditJournal
     invocations: InvocationService
     telemetry: Telemetry

@@ -48,21 +48,34 @@ def preflight(
 ) -> int:
     """Verify the immutable runtime, read-only mounts, and public Data Interface."""
 
-    lake = Path(os.environ.get("STRAM_QUAL_MCP_PARQUET_ROOT", "/news/parquet"))
     uid = os.geteuid() if effective_uid is None else effective_uid
     if uid == 0:
         raise RuntimeError("container must not run as root")
-    if not lake.is_dir() or not mountinfo_path.is_file():
-        raise RuntimeError("lake or Linux mount metadata is unavailable")
+    if not mountinfo_path.is_file():
+        raise RuntimeError("Linux mount metadata is unavailable")
     mountinfo = mountinfo_path.read_text()
     if not mount_is_read_only(Path("/"), mountinfo):
         raise RuntimeError("container root filesystem is not read-only")
-    if not mount_is_read_only(lake, mountinfo):
-        raise RuntimeError("qualitative lake mount is not read-only")
     if stram_data.__version__ != EXPECTED_STRAM_DATA_VERSION:
         raise RuntimeError("stram-data release mismatch")
     if INTERFACE_VERSION != EXPECTED_INTERFACE_VERSION:
         raise RuntimeError("Data Interface version mismatch")
+    if os.environ.get("STRAM_QUAL_MCP_DATA_URL"):
+        result = {
+            "status": "preflight_ok",
+            "backend": "http_data_plane",
+            "interface_version": INTERFACE_VERSION,
+            "stram_data_version": stram_data.__version__,
+            "root_read_only": True,
+            "uid": uid,
+        }
+        sys.stdout.write(json.dumps(result, sort_keys=True) + "\n")
+        return 0
+    lake = Path(os.environ.get("STRAM_QUAL_MCP_PARQUET_ROOT", "/news/parquet"))
+    if not lake.is_dir():
+        raise RuntimeError("lake or Linux mount metadata is unavailable")
+    if not mount_is_read_only(lake, mountinfo):
+        raise RuntimeError("qualitative lake mount is not read-only")
     data = DataInterface(lake, news_parquet_root=lake)
     policies = data.describe_availability_policies()
     if not policies:

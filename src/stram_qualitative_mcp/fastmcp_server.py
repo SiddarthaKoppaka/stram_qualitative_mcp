@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
+import httpx
 from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import JWTVerifier
 from starlette.requests import Request
@@ -19,6 +20,7 @@ from starlette.types import ASGIApp
 
 from stram_qualitative_mcp.access_policy import AccessPolicyStore, ScopeGrantStore
 from stram_qualitative_mcp.audit import AuditJournal
+from stram_qualitative_mcp.data_client import DataPlaneClient, DataPlaneSettings
 from stram_qualitative_mcp.denial_throttle import DenialThrottle
 from stram_qualitative_mcp.fastmcp_audit import PreDispatchAuditor
 from stram_qualitative_mcp.fastmcp_auth import StrictVerifier, build_auth_provider, warm_jwks
@@ -28,6 +30,7 @@ from stram_qualitative_mcp.fastmcp_middleware import (
     TelemetryMiddleware,
 )
 from stram_qualitative_mcp.fastmcp_tools import register_tools
+from stram_qualitative_mcp.http_backend import BackendLimits, DataBackend, HttpDataBackend
 from stram_qualitative_mcp.http_boundary import (
     HttpTelemetryMiddleware,
     TransportDenialAuditMiddleware,
@@ -53,13 +56,14 @@ class FastMcpApplication:
     runtime: Runtime
 
 
-def create_fastmcp_application(
+def create_fastmcp_application(  # noqa: PLR0913
     settings: AppSettings,
     *,
     token_verifier: JWTVerifier | None = None,
     audit_key: bytes | None = None,
     telemetry: Telemetry | None = None,
     policy_store: AccessPolicyStore | None = None,
+    data_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastMcpApplication:
     """Build the complete fail-closed ASGI service without starting a network listener.
 
@@ -69,13 +73,16 @@ def create_fastmcp_application(
         audit_key: The audit HMAC key; read from the configured file when omitted.
         telemetry: A telemetry sink; disabled when omitted.
         policy_store: The authority on grants; the tool-scope store when omitted.
+        data_transport: Optional httpx transport for in-process Data Plane testing.
 
     Returns:
         The ASGI application with its server and runtime.
     """
     # The framework logs exception text and tracebacks; this service's own safe events replace them.
     logging.getLogger(FRAMEWORK_LOGGER).setLevel(logging.CRITICAL)
-    runtime = _build_runtime(settings, audit_key, telemetry or Telemetry.disabled())
+    runtime = _build_runtime(
+        settings, audit_key, telemetry or Telemetry.disabled(), data_transport=data_transport
+    )
     verifier = token_verifier or StrictVerifier(settings)
     warm_on_start = token_verifier is None
     server = FastMCP(
@@ -104,10 +111,36 @@ def create_fastmcp_application(
     return FastMcpApplication(app=app, server=server, runtime=runtime)
 
 
-def _build_runtime(settings: AppSettings, audit_key: bytes | None, telemetry: Telemetry) -> Runtime:
-    key = audit_key if audit_key is not None else load_secret_file(settings.audit_key_path)
-    audit = AuditJournal(settings.audit_db_path, key)
-    worker = QueryWorker(
+def _build_backend(
+    settings: AppSettings, *, data_transport: httpx.AsyncBaseTransport | None = None
+) -> DataBackend:
+    if settings.data_url is not None:
+        if (
+            settings.data_token_url is None
+            or settings.data_client_id is None
+            or settings.data_client_secret_path is None
+        ):
+            raise ValueError("Data Plane credentials are incomplete")
+        client = DataPlaneClient(
+            DataPlaneSettings(
+                base_url=settings.data_url,
+                token_url=settings.data_token_url,
+                client_id=settings.data_client_id,
+                client_secret_path=settings.data_client_secret_path,
+                max_response_bytes=settings.max_response_bytes,
+                allow_insecure_http=settings.allow_insecure_http,
+                resource=settings.data_resource,
+                base_scopes=settings.data_scopes,
+            ),
+            transport=data_transport,
+        )
+        return HttpDataBackend(
+            client,
+            limits=BackendLimits(queue_wait_seconds=settings.queue_wait_seconds),
+        )
+    if settings.parquet_root is None:
+        raise ValueError("parquet_root is required when data_url is unset")
+    return QueryWorker(
         settings.parquet_root,
         queue_wait_seconds=settings.queue_wait_seconds,
         max_queued=settings.max_queued,
@@ -116,6 +149,18 @@ def _build_runtime(settings: AppSettings, audit_key: bytes | None, telemetry: Te
         max_restarts=settings.worker_max_restarts,
         restart_backoff_seconds=settings.worker_restart_backoff_seconds,
     )
+
+
+def _build_runtime(
+    settings: AppSettings,
+    audit_key: bytes | None,
+    telemetry: Telemetry,
+    *,
+    data_transport: httpx.AsyncBaseTransport | None = None,
+) -> Runtime:
+    key = audit_key if audit_key is not None else load_secret_file(settings.audit_key_path)
+    audit = AuditJournal(settings.audit_db_path, key)
+    worker = _build_backend(settings, data_transport=data_transport)
     limiter = RateLimiter(settings.rate_limit_per_minute, settings.max_rate_principals)
     invocations = InvocationService(settings, worker, audit, limiter)
     return Runtime(settings, worker, audit, invocations, telemetry)
