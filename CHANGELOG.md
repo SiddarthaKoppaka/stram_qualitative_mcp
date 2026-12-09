@@ -3,7 +3,13 @@
 ## Unreleased
 
 - Added a bounded five-minute response cache for authenticated Data Plane reads with an explicit `as_of`; live and discovery reads still reach the Data Plane.
-
+- Fix the release after the HTTP Data Plane and KG tools change (#7): the image now installs `httpx`
+  (the server imports it directly), and the CI checkout and `tools/prepare_container_dependency.sh` use
+  the same `stram_data` commit as `pyproject.toml` (`59c2930`, still version 1.16.0, which adds the KG
+  Data Interface types); the image was built from the older `f4396f5` wheel and failed at start.
+  `contracts/tool_schemas.json` is regenerated in `export_schema`'s layout; no tool hash changes.
+- Move the image's Debian snapshot to 2026-11-30 for fixed libpam (CVE-2025-6020), libzstd and zlib
+  packages that the vulnerability gate reported as HIGH.
 - `qual_search_news` gains optional `order` (`published_desc`, the default and today's behaviour,
   `published_asc`, or `copies_desc`, which needs `collapse_stories`) and `after`, and its result gains
   `next_cursor` (set only when `truncated`; send it back as `after` with the same request). Each order is
