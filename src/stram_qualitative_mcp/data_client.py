@@ -10,7 +10,9 @@ Owns three things and nothing else:
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -31,6 +33,8 @@ from stram_qualitative_mcp.errors import (
 )
 
 TOKEN_REFRESH_MARGIN_SECONDS = 30.0
+RESPONSE_CACHE_SECONDS = 300.0
+RESPONSE_CACHE_ENTRIES = 64
 NEWS_TEXT_SCOPE = "news:text"
 TOKEN_REJECTED = frozenset({HTTPStatus.BAD_REQUEST, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN})
 _SCOPE_PATTERN = r"[a-z_]+:[a-z_<>]+"
@@ -179,6 +183,9 @@ class DataPlaneClient:
             follow_redirects=False,
         )
         self._tokens = TokenProvider(settings, self._http, clock=clock)
+        self._clock = clock
+        self._response_cache: dict[str, tuple[float, bytes]] = {}
+        self._cache_lock = threading.Lock()
 
     async def close(self) -> None:
         """Close the underlying HTTP connection pool."""
@@ -233,6 +240,15 @@ class DataPlaneClient:
         if call.authenticated:
             token = await self._tokens.get(call.extra_scope)
             headers["Authorization"] = f"Bearer {token}"
+        cache_key = json.dumps(
+            (call.method, call.path, call.body, call.params, call.extra_scope),
+            sort_keys=True,
+            default=str,
+        )
+        cacheable = call.authenticated and bool((call.body or call.params or {}).get("as_of"))
+        cached = self._cached_response(cache_key) if cacheable else None
+        if cached is not None:
+            return cached
         response = await self._request(call, headers)
         if call.authenticated and response.status_code == HTTPStatus.UNAUTHORIZED:
             self._tokens.invalidate(call.extra_scope)
@@ -244,7 +260,23 @@ class DataPlaneClient:
         raw = response.content
         if len(raw) > self._settings.max_response_bytes:
             raise ToolResourceLimitError
+        if cacheable:
+            self._remember_response(cache_key, raw)
         return raw
+
+    def _cached_response(self, key: str) -> bytes | None:
+        """Return a fixed-as-of response still inside its five-minute window."""
+        with self._cache_lock:
+            cached = self._response_cache.get(key)
+            return cached[1] if cached and self._clock() < cached[0] else None
+
+    def _remember_response(self, key: str, raw: bytes) -> None:
+        """Store a bounded successful response without caching errors or live queries."""
+        with self._cache_lock:
+            if len(self._response_cache) >= RESPONSE_CACHE_ENTRIES:
+                oldest = min(self._response_cache, key=lambda item: self._response_cache[item][0])
+                self._response_cache.pop(oldest, None)
+            self._response_cache[key] = (self._clock() + RESPONSE_CACHE_SECONDS, raw)
 
     async def _request(self, call: _Call, headers: dict[str, str]) -> httpx.Response:
         try:

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a bounded five-minute response cache for authenticated Data Plane reads with an explicit `as_of`; live and discovery reads still reach the Data Plane.
+
 - `qual_search_news` gains optional `order` (`published_desc`, the default and today's behaviour,
   `published_asc`, or `copies_desc`, which needs `collapse_stories`) and `after`, and its result gains
   `next_cursor` (set only when `truncated`; send it back as `after` with the same request). Each order is
