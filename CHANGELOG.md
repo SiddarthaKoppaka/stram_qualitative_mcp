@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a bounded five-minute response cache for authenticated Data Plane reads with an explicit `as_of`; live and discovery reads still reach the Data Plane.
 - Fix the release after the HTTP Data Plane and KG tools change (#7): the image now installs `httpx`
   (the server imports it directly), and the CI checkout and `tools/prepare_container_dependency.sh` use
   the same `stram_data` commit as `pyproject.toml` (`59c2930`, still version 1.16.0, which adds the KG
