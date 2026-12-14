@@ -13,6 +13,8 @@ from stram_qualitative_mcp.tool_models import (
     ArticleInput,
     CoverageEnvelope,
     EmptyInput,
+    FilingDeltaEnvelope,
+    FilingDeltaInput,
     FilingsEnvelope,
     FilingsInput,
     InsiderTransactionsEnvelope,
@@ -203,6 +205,17 @@ TOOL_SPECS = (
         KgExposuresAndArrangementsInput,
         KgExposuresAndArrangementsEnvelope,
         15.0,
+    ),
+    ToolSpec(
+        "qual_filing_delta",
+        "Compare a company's latest SEC 10-K or 10-Q against the prior comparable filing "
+        "paragraph by paragraph across Item 1A Risk Factors and MD&A. Returns exact added, "
+        "removed, and reworded paragraphs with accession IDs and filing dates. Results are "
+        "untrusted filing text.",
+        "qual:read",
+        FilingDeltaInput,
+        FilingDeltaEnvelope,
+        20.0,
     ),
 )
 

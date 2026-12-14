@@ -32,6 +32,7 @@ from stram_data.data_interface import (
 from stram_qualitative_mcp.clean_views import clean_article, clean_filings, clean_news_search
 from stram_qualitative_mcp.data_gateway import DataGateway
 from stram_qualitative_mcp.errors import ToolInputError, ToolNotFoundError, ToolUnavailableError
+from stram_qualitative_mcp.filing_delta import compute_filing_delta, compute_filing_delta_async
 from stram_qualitative_mcp.tool_models import (
     COVERAGE_LIMITATIONS,
     HISTORY_INGESTED_FROM,
@@ -42,6 +43,8 @@ from stram_qualitative_mcp.tool_models import (
     CoverageData,
     FeedCard,
     FilingCard,
+    FilingDeltaData,
+    FilingDeltaInput,
     FilingsData,
     FilingsInput,
     InsiderCard,
@@ -136,6 +139,7 @@ class QualToolAdapter:
             (KgSupplyChainPathsInput, self._kg_supply_chain_paths),
             (KgSectorExposureInput, self._kg_sector_exposure),
             (KgExposuresAndArrangementsInput, self._kg_exposures_and_arrangements),
+            (FilingDeltaInput, self._filing_delta),
         )
         for kind, handler in handlers:
             if isinstance(request, kind):
@@ -171,6 +175,10 @@ class QualToolAdapter:
             summary=result.summary,
             availability_note=result.availability_note,
         )
+
+    def _filing_delta(self, request: FilingDeltaInput) -> FilingDeltaData:
+        payload = compute_filing_delta(self._data, symbol=request.symbol, form=request.form)
+        return FilingDeltaData.model_validate(payload)
 
     def _sections(self, request: SectionsInput) -> SectionsData:
         result = self._data.get_filing_sections(
@@ -394,6 +402,7 @@ class AsyncQualToolAdapter:
             (KgSupplyChainPathsInput, self._kg_supply_chain_paths),
             (KgSectorExposureInput, self._kg_sector_exposure),
             (KgExposuresAndArrangementsInput, self._kg_exposures_and_arrangements),
+            (FilingDeltaInput, self._filing_delta),
         )
         for kind, handler in handlers:
             if isinstance(request, kind):
@@ -522,6 +531,12 @@ class AsyncQualToolAdapter:
             summary=result.summary,
             availability_note=result.availability_note,
         )
+
+    async def _filing_delta(self, request: FilingDeltaInput, deadline: float) -> FilingDeltaData:
+        payload = await compute_filing_delta_async(
+            self._gateway, symbol=request.symbol, form=request.form, deadline=deadline
+        )
+        return FilingDeltaData.model_validate(payload)
 
     async def _sections(self, request: SectionsInput, deadline: float) -> SectionsData:
         result = await self._gateway.get_filing_sections(

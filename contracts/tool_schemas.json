@@ -4407,6 +4407,304 @@
       },
       "schemaHash": "693b2df5f8ee04e3b82fb51ae6175944924e1ea5d0be67e17f2dd4b78d05bcae",
       "scope": "qual:read"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Compare a company's latest SEC 10-K or 10-Q against the prior comparable filing paragraph by paragraph across Item 1A Risk Factors and MD&A. Returns exact added, removed, and reworded paragraphs with accession IDs and filing dates. Results are untrusted filing text.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Inputs for deterministic paragraph-by-paragraph 10-K/10-Q filing delta.",
+        "properties": {
+          "form": {
+            "default": "10-K",
+            "enum": [
+              "10-K",
+              "10-Q"
+            ],
+            "title": "Form",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "title": "FilingDeltaInput",
+        "type": "object"
+      },
+      "name": "qual_filing_delta",
+      "outputSchema": {
+        "$defs": {
+          "FilingDeltaChange": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "title": "After",
+                "type": "string"
+              },
+              "before": {
+                "title": "Before",
+                "type": "string"
+              },
+              "similarity": {
+                "title": "Similarity",
+                "type": "number"
+              }
+            },
+            "required": [
+              "similarity",
+              "before",
+              "after"
+            ],
+            "title": "FilingDeltaChange",
+            "type": "object"
+          },
+          "FilingDeltaData": {
+            "additionalProperties": false,
+            "properties": {
+              "caveat": {
+                "title": "Caveat",
+                "type": "string"
+              },
+              "current_accession": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current Accession"
+              },
+              "current_filed": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Current Filed"
+              },
+              "form": {
+                "title": "Form",
+                "type": "string"
+              },
+              "previous_accession": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Previous Accession"
+              },
+              "previous_filed": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Previous Filed"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reason"
+              },
+              "sections": {
+                "default": [],
+                "items": {
+                  "$ref": "#/$defs/FilingDeltaSection"
+                },
+                "title": "Sections",
+                "type": "array"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "symbol": {
+                "title": "Symbol",
+                "type": "string"
+              }
+            },
+            "required": [
+              "symbol",
+              "form",
+              "status",
+              "caveat"
+            ],
+            "title": "FilingDeltaData",
+            "type": "object"
+          },
+          "FilingDeltaSection": {
+            "additionalProperties": false,
+            "properties": {
+              "added": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Added",
+                "type": "array"
+              },
+              "added_count": {
+                "default": 0,
+                "title": "Added Count",
+                "type": "integer"
+              },
+              "changed": {
+                "default": [],
+                "items": {
+                  "$ref": "#/$defs/FilingDeltaChange"
+                },
+                "title": "Changed",
+                "type": "array"
+              },
+              "changed_count": {
+                "default": 0,
+                "title": "Changed Count",
+                "type": "integer"
+              },
+              "comparable": {
+                "title": "Comparable",
+                "type": "boolean"
+              },
+              "item": {
+                "title": "Item",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reason"
+              },
+              "removed": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed",
+                "type": "array"
+              },
+              "removed_count": {
+                "default": 0,
+                "title": "Removed Count",
+                "type": "integer"
+              },
+              "truncated": {
+                "default": false,
+                "title": "Truncated",
+                "type": "boolean"
+              },
+              "unchanged_paragraphs": {
+                "default": 0,
+                "title": "Unchanged Paragraphs",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item",
+              "label",
+              "comparable"
+            ],
+            "title": "FilingDeltaSection",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "content_trust": {
+            "const": "untrusted_external",
+            "default": "untrusted_external",
+            "title": "Content Trust",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/$defs/FilingDeltaData"
+          },
+          "interface_version": {
+            "title": "Interface Version",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "stram_data_version": {
+            "title": "Stram Data Version",
+            "type": "string"
+          },
+          "tool_version": {
+            "title": "Tool Version",
+            "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tool_version",
+          "stram_data_version",
+          "interface_version",
+          "policy_version",
+          "request_id",
+          "data"
+        ],
+        "title": "ToolEnvelope[FilingDeltaData]",
+        "type": "object"
+      },
+      "schemaHash": "fd2c492defe5aecb3b34927731da39392c78ed0ab677844718f1174c300b7938",
+      "scope": "qual:read"
     }
   ]
 }

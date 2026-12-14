@@ -687,7 +687,51 @@ ShortInterestEnvelope = ToolEnvelope[ShortInterestData]
 NewsSearchEnvelope = ToolEnvelope[NewsSearchData | CleanNewsSearchData]
 FilingsEnvelope = ToolEnvelope[FilingsData | CleanFilingsData]
 ArticleEnvelope = ToolEnvelope[ArticleData | CleanArticleData]
+
+
+class FilingDeltaInput(ContractModel):
+    """Inputs for deterministic paragraph-by-paragraph 10-K/10-Q filing delta."""
+
+    symbol: str = Field(min_length=1, max_length=20)
+    form: Literal["10-K", "10-Q"] = "10-K"
+
+
+class FilingDeltaChange(ContractModel):
+    similarity: float
+    before: str
+    after: str
+
+
+class FilingDeltaSection(ContractModel):
+    item: str
+    label: str
+    comparable: bool
+    reason: str | None = None
+    truncated: bool = False
+    unchanged_paragraphs: int = 0
+    added_count: int = 0
+    removed_count: int = 0
+    changed_count: int = 0
+    added: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
+    changed: tuple[FilingDeltaChange, ...] = ()
+
+
+class FilingDeltaData(ContractModel):
+    symbol: str
+    form: str
+    status: str
+    reason: str | None = None
+    current_accession: str | None = None
+    current_filed: str | None = None
+    previous_accession: str | None = None
+    previous_filed: str | None = None
+    caveat: str
+    sections: tuple[FilingDeltaSection, ...] = ()
+
+
 KgRelatedCompaniesEnvelope = ToolEnvelope[KgRelatedCompaniesResult]
 KgSupplyChainPathsEnvelope = ToolEnvelope[KgSupplyChainPathsResult]
 KgSectorExposureEnvelope = ToolEnvelope[KgSectorExposureResult]
 KgExposuresAndArrangementsEnvelope = ToolEnvelope[KgExposuresAndArrangementsResult]
+FilingDeltaEnvelope = ToolEnvelope[FilingDeltaData]

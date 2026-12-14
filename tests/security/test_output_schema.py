@@ -197,6 +197,7 @@ def test_every_real_result_round_trips_through_its_output_contract(
         "qual_kg_supply_chain_paths": {"symbol": "NVDA", "max_hops": 2, "direction": "both"},
         "qual_kg_sector_exposure": {"symbol": "NVDA"},
         "qual_kg_exposures_and_arrangements": {"symbol": "CRWV"},
+        "qual_filing_delta": {"symbol": "AAPL", "form": "10-K"},
     }
 
     for spec in TOOL_SPECS:
