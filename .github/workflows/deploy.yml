@@ -1,0 +1,26 @@
+name: Deploy Qualitative MCP
+
+on:
+  workflow_run:
+    workflows: ["Qualitative MCP CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-qualitative-mcp
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: [self-hosted, linux, stram-qual]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Build and deploy stram-qual-mcp
+        run: bash deploy/deploy_siddu.sh
